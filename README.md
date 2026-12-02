@@ -6,9 +6,18 @@ Supporting data, inputs and analysis code for:
 > A Case Study of NDR2/LATS1-MOB1A Complexes.*
 > T. Lin, Z. Huang, W. Wang and R. Luo. Submitted to *Int. J. Mol. Sci.*
 
-Release **v2.0.1**. The DOI of this version is given in the paper's Data Availability Statement.
+Release **v2.0.2**. The DOI of this version is given in the paper's Data Availability Statement.
 
-**Changes from v2.0.0 (analysis code and documentation only; every data file is unchanged).**
+**Changes from v2.0.1 (analysis code and documentation only; every data file is unchanged).**
+- Free-energy standard errors: the enthalpy and the normal-mode entropy term of a species
+  replica are computed on the same trajectory and are negatively correlated (r = -0.26 to
+  -0.62). `reproduce_tables.py` now sums them per replica before taking the replica-level
+  standard error. v2.0.1 added the two standard errors in quadrature, which assumes zero
+  covariance and overstated the uncertainty. The free energies are 12.01 ± 0.96 (LATS1),
+  7.52 ± 1.23 (NDR2) and 4.49 ± 1.43 kcal/mol (LATS1 minus NDR2); v2.0.1 printed ± 1.44,
+  ± 1.53 and ± 1.91. The means, the enthalpies and the entropies are unchanged.
+
+**Changes from v2.0.0 in v2.0.1 (analysis code and documentation only).**
 - Normal-mode entropy: all converged snapshots of each species are now used. v2.0.0 shortened
   the one replica with a non-converged ligand snapshot (`ndr2/traj_067`) to nine snapshots for
   all three species. Affected scripts: `reproduce_tables.py`, `figures/tableS3_entropy.py`,
@@ -206,7 +215,9 @@ SE = s_replica / √N, where s_replica is the standard deviation of the N replic
 multi-trajectory standard errors include the pooled reference; standard errors of
 LATS1-minus-NDR2 differences exclude it. The complex, kinase-segment and MOB1A simulations are
 independent, so their standard errors are combined in quadrature; no standard error or bootstrap
-pairs replicas by index. The only place replicas are combined by replica number is the display of
+pairs replicas of different simulations by index. For free energies, the enthalpy and the
+normal-mode entropy term of the same species replica are summed first, because they come from
+the same trajectory. The only place replicas are combined by replica number is the display of
 individual multi-trajectory points in SI Figure S3 and the distribution diagnostics computed from
 those points.
 

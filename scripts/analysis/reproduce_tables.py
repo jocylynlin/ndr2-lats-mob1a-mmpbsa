@@ -10,7 +10,10 @@ Conventions (Methods, MM-PBSA Calculations):
     preparations within a condition (200 replicas). Per-system SEs include the pooled
     reference; LATS1-minus-NDR2 differences exclude it, because it cancels exactly;
   * the complex, kinase-segment and MOB1A simulations are independent, so their
-    replica-level SEs are combined in quadrature; replicas are never paired by index.
+    replica-level SEs are combined in quadrature; replicas are never paired by index;
+  * free energies: the enthalpy and the normal-mode -T*S of one species replica come from
+    the same trajectory and are correlated, so they are summed per replica before the
+    replica-level SE is taken. The three species are still combined in quadrature.
 """
 import glob, gzip, io, math, os, re, sys, tarfile
 import numpy as np, pandas as pd
@@ -144,9 +147,20 @@ for j, name in enumerate(("trans", "rot", "vib", "total")):
 want = {"trans": [16.00, 0, 15.99, 0, 0, 0], "rot": [15.66, .01, 15.64, 0, .02, .01], "vib": [33.28, 0.82, 30.74, 0.76, 2.54, 1.02], "total": [64.94, 0.82, 62.37, 0.76, 2.57, 1.02]}
 for name in ent: check(f"-TdS {name}", ent[name], want[name])
 ds = ent["total"][4:]
-check("dG L, se, N, se", [ref["dH"]["lats1"][0] + ent["total"][0], math.hypot(ref["dH"]["lats1"][1], ent["total"][1]),
-                          ref["dH"]["ndr2"][0] + ent["total"][2], math.hypot(ref["dH"]["ndr2"][1], ent["total"][3])], [12.01, 1.44, 7.52, 1.53])
-check("ddG, se", [d1[0] + ds[0], math.hypot(d1[1], ds[1])], [4.49, 1.91])
+# Free energy G = H - T*S per species replica. H (400 snapshots) and -T*S (10 snapshots) of one
+# replica are computed on the same trajectory and are negatively correlated, so adding the dH and
+# -TdS standard errors in quadrature (as v2.0.1 did: 1.44, 1.53, 1.91) overstates the uncertainty.
+# The complex, kinase-segment and MOB1A simulations stay independent; the pooled MOB1A reference
+# cancels in the LATS1-minus-NDR2 difference.
+hc, hr, hl = mt_parts("opc-salt", ["TOTAL"])
+assert all(len(N[s]) == len(hc[s]) == len(hr[s]) == len(hl[s]) == 100 for s in SYS), "H and -TS replicas must match one to one"
+gc = {s: hc[s] - k * cx[s][:, 3] for s in SYS}; gl = {s: hl[s] - k * lg[s][:, 3] for s in SYS}
+gpool = np.concatenate([hr[s] for s in SYS]) - k * pool[:, 3]
+dg = {s: (gc[s].mean() - gl[s].mean() - gpool.mean(), q(gc[s], gl[s], gpool)) for s in SYS}
+check("dG means equal dH + (-TdS)", [dg[s][0] for s in SYS], [ref["dH"][s][0] + ent["total"][2 * i] for i, s in enumerate(SYS)], tol=1e-9)
+check("dG L, se, N, se", [dg["lats1"][0], dg["lats1"][1], dg["ndr2"][0], dg["ndr2"][1]], [12.01, .96, 7.52, 1.23])
+check("ddG, se", [(gc["lats1"].mean() - gl["lats1"].mean()) - (gc["ndr2"].mean() - gl["ndr2"].mean()),
+                  q(gc["lats1"], gl["lats1"], gc["ndr2"], gl["ndr2"])], [4.49, 1.43])
 
 print("SI Section S5 (terminal / core partition of the kinase bonded energy)")
 COV = ["bond", "angle", "dih", "vdw14", "elec14"]
